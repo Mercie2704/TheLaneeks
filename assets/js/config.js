@@ -8,9 +8,24 @@ window.LANEEKS_CONFIG = {
   // Where email enquiries go
   email: "thelaneeks@gmail.com",
 
-  // OPTIONAL — receive every enquiry automatically in your inbox.
-  // 1. Create a free form at https://formspree.io (sign up with thelaneeks@gmail.com)
-  // 2. Paste the form URL it gives you below, e.g. "https://formspree.io/f/abcdwxyz"
-  // Leave it empty ("") and enquiries are sent through WhatsApp / email instead.
+  // ---------------------------------------------------------
+  // ENQUIRY DATABASE (Google Firebase — free)
+  // Fill this in to collect every enquiry in one place and view them all
+  // on your admin dashboard (admin.html). Setup steps: see SETUP-ADMIN.md
+  // These values are safe to publish — access is protected by firestore.rules.
+  // ---------------------------------------------------------
+  firebase: {
+    apiKey: "",
+    authDomain: "",
+    projectId: "",
+    appId: ""
+  },
+
+  // Email address(es) allowed to sign in to the admin dashboard.
+  // Must match the list in firestore.rules.
+  adminEmails: ["thelaneeks@gmail.com"],
+
+  // OPTIONAL — also get each enquiry emailed to you via https://formspree.io
+  // Paste the form URL, e.g. "https://formspree.io/f/abcdwxyz", or leave "".
   formEndpoint: ""
 };

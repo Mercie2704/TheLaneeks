@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Enquiries Dashboard — The Laneeks Brand</title>
+  <meta name="theme-color" content="#7A16A8" />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/styles.css" />
+  <link rel="stylesheet" href="assets/css/admin.css" />
+</head>
+<body class="admin">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <filter id="ln-white" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  -0.425 -1.43 -0.145 0 1.8"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+    <filter id="ln-ink" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0.09  0 0 0 0 0.07  0 0 0 0 0.12  -0.425 -1.43 -0.145 0 1.8"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+  </svg>
+
+  <!-- ============ GATE: setup / login ============ -->
+  <section class="gate" id="gate" hidden>
+    <div class="gate__card">
+      <a href="index.html" class="brand" aria-label="Back to website">
+        <span class="brand__mark" aria-hidden="true"></span>
+        <span class="brand__word">The Laneeks Brand</span>
+      </a>
+
+      <!-- not configured -->
+      <div id="setupView" hidden>
+        <h1>Enquiries dashboard</h1>
+        <p class="muted">Your enquiry database isn't connected yet. Once it is, every enquiry sent from the website appears here, from any device.</p>
+        <ol class="setup-steps">
+          <li>Create a free Firebase project and turn on <b>Firestore</b> and <b>Email/Password sign-in</b>.</li>
+          <li>Paste the project's web settings into <code>assets/js/config.js</code>.</li>
+          <li>Paste <code>firestore.rules</code> into Firestore → Rules and publish.</li>
+          <li>Add your admin user in Authentication → Users.</li>
+        </ol>
+        <p class="muted small">Full step-by-step guide: <code>SETUP-ADMIN.md</code> in your project.</p>
+        <button class="btn btn--primary" id="sampleBtn" type="button">Preview with sample data</button>
+      </div>
+
+      <!-- login -->
+      <form id="loginView" hidden novalidate>
+        <h1>Welcome back</h1>
+        <p class="muted">Sign in to view and manage enquiries.</p>
+        <div class="field">
+          <label for="loginEmail">Email</label>
+          <input id="loginEmail" type="email" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="loginPass">Password</label>
+          <input id="loginPass" type="password" autocomplete="current-password" required />
+        </div>
+        <p class="error" id="loginError" hidden></p>
+        <button class="btn btn--primary btn--block" type="submit" id="loginBtn">Sign in</button>
+        <button class="link" type="button" id="resetBtn">Forgot password?</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ============ DASHBOARD ============ -->
+  <div class="dash" id="dash" hidden>
+    <header class="topbar">
+      <div class="container topbar__inner">
+        <a href="index.html" class="brand brand--light" aria-label="Back to website">
+          <span class="brand__mark" aria-hidden="true"></span>
+          <span class="brand__word">The Laneeks Brand</span>
+        </a>
+        <div class="topbar__right">
+          <span class="live" id="liveBadge"><span class="dot"></span> Live</span>
+          <span class="who" id="whoAmI"></span>
+          <button class="btn btn--glass btn--sm" id="signOutBtn" type="button">Sign out</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="sample-banner" id="sampleBanner" hidden>
+      Sample data — these are <b>not real enquiries</b>. Connect your database to see real ones.
+      <button class="link" type="button" id="exitSample">Exit preview</button>
+    </div>
+
+    <main class="container dash__main">
+      <div class="dash__head">
+        <div>
+          <h1>Enquiries</h1>
+          <p class="muted" id="subtitle">All applications across every service.</p>
+        </div>
+        <button class="btn btn--ghost" id="exportBtn" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v3h16v-3"/></svg> Export CSV
+        </button>
+      </div>
+
+      <!-- stats -->
+      <div class="stats" id="stats"></div>
+
+      <div class="dash__grid">
+        <!-- service breakdown -->
+        <aside class="panel">
+          <h2>By service</h2>
+          <div class="svc-bars" id="svcBars"></div>
+        </aside>
+
+        <!-- list -->
+        <section class="panel panel--list">
+          <div class="filters">
+            <div class="search">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+              <input type="search" id="q" placeholder="Search name, phone, ref, business…" aria-label="Search enquiries" />
+            </div>
+            <select id="fService" aria-label="Filter by service"><option value="">All services</option></select>
+            <select id="fStatus" aria-label="Filter by status">
+              <option value="">All statuses</option>
+              <option value="new">New</option>
+              <option value="in_progress">In progress</option>
+              <option value="completed">Completed</option>
+              <option value="closed">Closed</option>
+            </select>
+            <select id="fSort" aria-label="Sort">
+              <option value="desc">Newest first</option>
+              <option value="asc">Oldest first</option>
+            </select>
+          </div>
+          <div class="active-filter" id="activeFilter" hidden></div>
+          <div class="list" id="list" aria-live="polite"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- ============ DETAIL DRAWER ============ -->
+  <div class="drawer" id="detail" hidden>
+    <div class="drawer__scrim" data-close></div>
+    <aside class="drawer__panel drawer__panel--wide" role="dialog" aria-modal="true" aria-labelledby="dTitle">
+      <header>
+        <div>
+          <span class="tcard__ref" id="dRef"></span>
+          <h3 id="dTitle"></h3>
+        </div>
+        <button class="icon-btn" data-close aria-label="Close" type="button">✕</button>
+      </header>
+      <p class="muted small" id="dDate"></p>
+
+      <div class="quick">
+        <a class="btn btn--wa btn--sm" id="dWa" target="_blank" rel="noopener">WhatsApp</a>
+        <a class="btn btn--ghost btn--sm" id="dCall">Call</a>
+        <a class="btn btn--ghost btn--sm" id="dMail">Email</a>
+      </div>
+
+      <h4 class="dlabel">Status</h4>
+      <div class="status-seg" id="dStatus" role="radiogroup" aria-label="Status"></div>
+
+      <h4 class="dlabel">Services requested</h4>
+      <div class="tagline" id="dServices"></div>
+
+      <dl class="dgrid" id="dFields"></dl>
+
+      <h4 class="dlabel">Internal notes <span class="opt">(only you can see these)</span></h4>
+      <textarea id="dNotes" rows="4" placeholder="e.g. Sent requirements on WhatsApp, awaiting ID card…"></textarea>
+      <div class="drawer__foot">
+        <button class="btn btn--primary btn--sm" id="dSave" type="button">Save notes</button>
+        <button class="btn btn--danger btn--sm" id="dDelete" type="button">Delete enquiry</button>
+      </div>
+    </aside>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="assets/js/config.js"></script>
+  <script type="module" src="assets/js/admin.js"></script>
+</body>
+</html>

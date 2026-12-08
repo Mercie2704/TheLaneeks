@@ -316,11 +316,17 @@
     submitBtn.classList.add("is-loading"); submitBtn.textContent = "Sending…";
 
     let delivered = false;
+    if (window.LaneeksDB) {
+      try {
+        await Promise.race([window.LaneeksDB.save({ ref, ...d }), new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 12000))]);
+        delivered = true;
+      } catch (err) { console.warn("Could not save enquiry to database", err); }
+    }
     if (CFG.formEndpoint) {
       try {
         const res = await fetch(CFG.formEndpoint, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ reference: ref, ...d, services: d.services.join(", "), _subject: `New enquiry ${ref}`, _replyto: d.email || undefined }) });
-        delivered = res.ok;
-      } catch { delivered = false; }
+        delivered = delivered || res.ok;
+      } catch {}
     }
 
     const list = load(); list.unshift({ ref, ...d, createdAt: new Date().toISOString(), delivered }); save(list.slice(0, 30));
