@@ -32,10 +32,9 @@
         <h1>Enquiries dashboard</h1>
         <p class="muted">Your enquiry database isn't connected yet. Once it is, every enquiry sent from the website appears here, from any device.</p>
         <ol class="setup-steps">
-          <li>Create a free Firebase project and turn on <b>Firestore</b> and <b>Email/Password sign-in</b>.</li>
-          <li>Paste the project's web settings into <code>assets/js/config.js</code>.</li>
-          <li>Paste <code>firestore.rules</code> into Firestore → Rules and publish.</li>
-          <li>Add your admin user in Authentication → Users.</li>
+          <li>In Supabase, run <code>supabase/setup.sql</code> in the <b>SQL Editor</b>.</li>
+          <li>Add your admin user in <b>Authentication → Users</b> and turn off public sign-ups.</li>
+          <li>Paste your project's <b>anon / publishable key</b> into <code>assets/js/config.js</code>.</li>
         </ol>
         <p class="muted small">Full step-by-step guide: <code>SETUP-ADMIN.md</code> in your project.</p>
         <button class="btn btn--primary" id="sampleBtn" type="button">Preview with sample data</button>

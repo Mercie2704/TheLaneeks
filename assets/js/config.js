@@ -9,20 +9,23 @@ window.LANEEKS_CONFIG = {
   email: "thelaneeks@gmail.com",
 
   // ---------------------------------------------------------
-  // ENQUIRY DATABASE (Google Firebase — free)
-  // Fill this in to collect every enquiry in one place and view them all
-  // on your admin dashboard (admin.html). Setup steps: see SETUP-ADMIN.md
-  // These values are safe to publish — access is protected by firestore.rules.
+  // ENQUIRY DATABASE (Supabase — free)
+  // Collects every enquiry in one place so you can see them all on the
+  // admin dashboard (admin.html). Setup steps: see SETUP-ADMIN.md
+  //
+  // url:     Supabase → Project Settings → Data API → Project URL
+  // anonKey: Supabase → Project Settings → API Keys → the "anon public" key
+  //          (or the "publishable" key, starting sb_publishable_)
+  // Both are safe to publish: access is protected by supabase/setup.sql.
+  // NEVER paste the "service_role" or "secret" key here.
   // ---------------------------------------------------------
-  firebase: {
-    apiKey: "",
-    authDomain: "",
-    projectId: "",
-    appId: ""
+  supabase: {
+    url: "https://fizxifyfplmbkrxvqxje.supabase.co",
+    anonKey: ""
   },
 
-  // Email address(es) allowed to sign in to the admin dashboard.
-  // Must match the list in firestore.rules.
+  // Email address(es) allowed to use the admin dashboard.
+  // Must match the list in supabase/setup.sql.
   adminEmails: ["thelaneeks@gmail.com"],
 
   // OPTIONAL — also get each enquiry emailed to you via https://formspree.io

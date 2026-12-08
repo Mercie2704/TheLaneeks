@@ -2,11 +2,18 @@
    The Laneeks Brand — admin dashboard
    Shows every enquiry from the website, live, across all services.
    ========================================================= */
-const FB = "https://www.gstatic.com/firebasejs/10.12.2/";
+const SB = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js";
+const loadSupabase = () => window.supabase ? Promise.resolve(window.supabase) : new Promise((ok, fail) => {
+  const s = Object.assign(document.createElement("script"), { src: SB, onload: () => ok(window.supabase), onerror: fail });
+  document.head.appendChild(s);
+});
+// Supabase normally coordinates sign-in across tabs with the browser's lock API,
+// which can hang in some browsers. The dashboard is used by one person, so run directly.
+const noLock = async (_name, _timeout, fn) => await fn();
 const CFG = window.LANEEKS_CONFIG || {};
-const fbCfg = CFG.firebase || {};
+const sbCfg = CFG.supabase || {};
 const ADMINS = (CFG.adminEmails || []).map((e) => e.toLowerCase());
-const configured = Boolean(fbCfg.apiKey && fbCfg.projectId);
+const configured = Boolean(sbCfg.url && sbCfg.anonKey);
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -23,8 +30,7 @@ const STATUSES = { new: "New", in_progress: "In progress", completed: "Completed
 /* ---------------- State ---------------- */
 let rows = [];                 // all enquiries
 let mode = null;               // "live" | "sample"
-let api = null;                // firebase helpers
-let unsub = null;
+let api = null;                // database helpers
 let openId = null;
 const seen = new Set();
 let firstLoad = true;
@@ -215,14 +221,18 @@ $("#exportBtn").addEventListener("click", () => {
 });
 
 /* ---------------- Data intake ---------------- */
-const normalise = (id, d) => ({
-  id,
-  ref: d.ref || "", fullName: d.fullName || "Unknown", phone: d.phone || "", email: d.email || "",
-  channel: d.channel || "", services: Array.isArray(d.services) ? d.services : [], bizName: d.bizName || "",
-  stage: d.stage || "", industry: d.industry || "", state: d.state || "", message: d.message || "",
-  status: STATUSES[d.status] ? d.status : "new", notes: d.notes || "", source: d.source || "website",
-  date: d.createdAt?.toDate ? d.createdAt.toDate() : d.createdAt instanceof Date ? d.createdAt : new Date(),
-});
+// accepts both database rows (snake_case) and sample data (camelCase)
+const normalise = (id, d) => {
+  const created = d.created_at || d.createdAt;
+  return {
+    id: String(id),
+    ref: d.ref || "", fullName: d.full_name || d.fullName || "Unknown", phone: d.phone || "", email: d.email || "",
+    channel: d.channel || "", services: Array.isArray(d.services) ? d.services : [], bizName: d.biz_name || d.bizName || "",
+    stage: d.stage || "", industry: d.industry || "", state: d.state || "", message: d.message || "",
+    status: STATUSES[d.status] ? d.status : "new", notes: d.notes || "", source: d.source || "website",
+    date: created ? new Date(created) : new Date(),
+  };
+};
 
 const ingest = (list) => {
   const fresh = firstLoad ? [] : list.filter((r) => !seen.has(r.id));
@@ -269,62 +279,106 @@ const startSample = () => {
 $("#sampleBtn").addEventListener("click", startSample);
 $("#exitSample").addEventListener("click", () => location.reload());
 
-/* ---------------- Live mode (Firebase) ---------------- */
+/* ---------------- Live mode (Supabase) ---------------- */
 const startLive = async () => {
-  const [{ initializeApp }, A, S] = await Promise.all([
-    import(FB + "firebase-app.js"), import(FB + "firebase-auth.js"), import(FB + "firebase-firestore.js"),
-  ]);
-  const app = initializeApp(fbCfg);
-  const auth = A.getAuth(app);
-  const db = S.getFirestore(app);
+  const { createClient } = await loadSupabase();
+  const sb = createClient(sbCfg.url, sbCfg.anonKey, { auth: { lock: noLock } });
+  gateView("loginView"); // shown until we know whether you're already signed in
+  const setBadge = (on, text) => { $("#liveBadge").classList.toggle("is-off", !on); $("#liveBadge").lastChild.textContent = " " + text; };
+
+  let loadTimer = null;
+  const loadAll = async () => {
+    const { data, error } = await sb.from("enquiries").select("*").order("created_at", { ascending: false }).limit(5000);
+    if (error) {
+      console.error(error);
+      setBadge(false, "Offline");
+      $("#list").innerHTML = `<div class="list-empty"><b>⚠️</b>${/permission|policy|JWT|42501/i.test(error.message + error.code)
+        ? "This account isn't allowed to read enquiries. Check that its email is listed in supabase/setup.sql."
+        : /relation|does not exist|42P01/i.test(error.message + error.code)
+          ? "The enquiries table doesn't exist yet. Run supabase/setup.sql in the Supabase SQL Editor."
+          : "Couldn't load enquiries. Check your connection and refresh."}</div>`;
+      return;
+    }
+    ingest(data.map((d) => normalise(d.id, d)));
+  };
+  const reload = () => { clearTimeout(loadTimer); loadTimer = setTimeout(loadAll, 250); };
+
   api = {
-    update: (id, patch) => S.updateDoc(S.doc(db, "enquiries", id), { ...patch, updatedAt: S.serverTimestamp() }),
-    remove: (id) => S.deleteDoc(S.doc(db, "enquiries", id)),
+    async update(id, patch) {
+      const { error } = await sb.from("enquiries").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id);
+      if (error) throw error;
+      reload();
+    },
+    async remove(id) {
+      const { error } = await sb.from("enquiries").delete().eq("id", id);
+      if (error) throw error;
+      reload();
+    },
   };
 
   const loginErr = (msg) => { const el = $("#loginError"); el.textContent = msg; el.hidden = !msg; };
   $("#loginView").addEventListener("submit", async (e) => {
     e.preventDefault(); loginErr("");
-    const email = $("#loginEmail").value.trim(), pass = $("#loginPass").value;
-    if (!email || !pass) return loginErr("Enter your email and password.");
+    const email = $("#loginEmail").value.trim(), password = $("#loginPass").value;
+    if (!email || !password) return loginErr("Enter your email and password.");
     const btn = $("#loginBtn"); btn.classList.add("is-loading"); btn.textContent = "Signing in…";
-    try { await A.signInWithEmailAndPassword(auth, email, pass); }
-    catch (err) {
-      loginErr(/invalid|wrong|not-found|credential/.test(err.code || "") ? "Incorrect email or password." :
-        err.code === "auth/too-many-requests" ? "Too many attempts. Wait a few minutes or reset your password." :
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    btn.classList.remove("is-loading"); btn.textContent = "Sign in";
+    if (error) {
+      loginErr(/invalid/i.test(error.message) ? "Incorrect email or password." :
+        /confirm/i.test(error.message) ? "Please confirm your email address first (check your inbox)." :
+        error.status === 429 ? "Too many attempts. Wait a few minutes or reset your password." :
         "Couldn't sign in. Check your connection and try again.");
-    } finally { btn.classList.remove("is-loading"); btn.textContent = "Sign in"; }
+    }
   });
   $("#resetBtn").addEventListener("click", async () => {
     const email = $("#loginEmail").value.trim();
     if (!email) return loginErr("Type your email above first, then tap “Forgot password?”.");
-    try { await A.sendPasswordResetEmail(auth, email); loginErr(""); toast("Password reset email sent — check your inbox."); }
-    catch { loginErr("Couldn't send the reset email. Check the address and try again."); }
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    if (error) return loginErr("Couldn't send the reset email. Check the address and try again.");
+    loginErr(""); toast("Password reset email sent — check your inbox.");
   });
-  $("#signOutBtn").addEventListener("click", () => A.signOut(auth));
+  $("#signOutBtn").addEventListener("click", () => sb.auth.signOut());
 
-  A.onAuthStateChanged(auth, (user) => {
-    if (unsub) { unsub(); unsub = null; }
+  let channel = null;
+  const stopLive = () => { if (channel) { sb.removeChannel(channel); channel = null; } };
+
+  const onSession = async (session) => {
+    stopLive();
+    const user = session?.user;
     if (!user) { rows = []; seen.clear(); firstLoad = true; closeDetail(); gateView("loginView"); return; }
     if (ADMINS.length && !ADMINS.includes((user.email || "").toLowerCase())) {
-      A.signOut(auth); loginErr("This account doesn't have access to the dashboard."); return;
+      await sb.auth.signOut(); loginErr("This account doesn't have access to the dashboard."); return;
     }
     mode = "live";
     $("#whoAmI").textContent = user.email;
     show("dash");
     $("#list").innerHTML = `<div class="list-empty"><b>⏳</b>Loading enquiries…</div>`;
-    const q = S.query(S.collection(db, "enquiries"), S.orderBy("createdAt", "desc"));
-    unsub = S.onSnapshot(q, (snap) => {
-      $("#liveBadge").classList.remove("is-off"); $("#liveBadge").lastChild.textContent = " Live";
-      ingest(snap.docs.map((d) => normalise(d.id, d.data({ serverTimestamps: "estimate" }))));
-    }, (err) => {
-      console.error(err);
-      $("#liveBadge").classList.add("is-off"); $("#liveBadge").lastChild.textContent = " Offline";
-      $("#list").innerHTML = `<div class="list-empty"><b>⚠️</b>${err.code === "permission-denied"
-        ? "This account isn't allowed to read enquiries. Check that its email is listed in firestore.rules."
-        : "Couldn't load enquiries. Check your connection and refresh."}</div>`;
-    });
+    await loadAll();
+    channel = sb.channel("enquiries-feed")
+      .on("postgres_changes", { event: "*", schema: "public", table: "enquiries" }, reload)
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") setBadge(true, "Live");
+        else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") setBadge(false, "Refresh for updates");
+      });
+  };
+
+  sb.auth.onAuthStateChange((event, session) => {
+    // run outside the auth callback, as Supabase recommends
+    setTimeout(async () => {
+      if (event === "PASSWORD_RECOVERY") {
+        const pw = prompt("Choose a new password for your dashboard (at least 8 characters):");
+        if (pw && pw.length >= 8) {
+          const { error } = await sb.auth.updateUser({ password: pw });
+          toast(error ? "Couldn't update password — try again." : "Password updated.");
+        }
+      }
+      if (["INITIAL_SESSION", "SIGNED_IN", "SIGNED_OUT", "PASSWORD_RECOVERY"].includes(event)) onSession(session);
+    }, 0);
   });
+
+  // keep data fresh if realtime is unavailable
+  setInterval(() => { if (mode === "live" && !document.hidden) loadAll(); }, 60000);
 };
 
 /* ---------------- Boot ---------------- */
