@@ -53,6 +53,10 @@ grant insert (ref, services, service_ids, biz_name, stage, industry, state,
               message, full_name, phone, email, channel)
   on public.enquiries to anon, authenticated;
 
+-- The signed-in admin needs table access; the policies below still limit it
+-- to the admin email(s) only. Visitors (anon) get no read access at all.
+grant select, update, delete on public.enquiries to authenticated;
+
 drop policy if exists "Anyone can submit an enquiry" on public.enquiries;
 create policy "Anyone can submit an enquiry"
   on public.enquiries for insert

@@ -21,7 +21,7 @@ window.LANEEKS_CONFIG = {
   // ---------------------------------------------------------
   supabase: {
     url: "https://fizxifyfplmbkrxvqxje.supabase.co",
-    anonKey: ""
+    anonKey: "sb_publishable_doPuO9RD5Aj_zc_pDePuzg_q5Fpm5Jx"
   },
 
   // Email address(es) allowed to use the admin dashboard.
